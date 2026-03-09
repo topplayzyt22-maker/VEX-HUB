@@ -1,0 +1,203 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Root = Character:WaitForChild("HumanoidRootPart")
+
+LocalPlayer.CharacterAdded:Connect(function(c)
+	Character = c
+	Root = Character:WaitForChild("HumanoidRootPart")
+end)
+
+local selectedPlayer
+local following = false
+local followConn
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer.PlayerGui
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0,300,0,440)
+frame.Position = UDim2.new(0.05,0,0.25,0)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.BorderSizePixel = 0
+
+Instance.new("UICorner", frame)
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,36)
+title.BackgroundColor3 = Color3.fromRGB(15,15,15)
+title.Text = "Follow Player Hub"
+title.TextColor3 = Color3.new(1,1,1)
+title.TextSize = 20
+
+local search = Instance.new("TextBox", frame)
+search.Size = UDim2.new(1,-20,0,30)
+search.Position = UDim2.new(0,10,0,50)
+search.PlaceholderText = "Search player..."
+
+local list = Instance.new("ScrollingFrame", frame)
+list.Size = UDim2.new(1,-20,0,210)
+list.Position = UDim2.new(0,10,0,90)
+list.BackgroundColor3 = Color3.fromRGB(35,35,35)
+list.BorderSizePixel = 0
+list.ScrollBarThickness = 4
+
+local layout = Instance.new("UIListLayout", list)
+layout.Padding = UDim.new(0,4)
+
+-- HEIGHT ABOVE PLAYER
+local heightBox = Instance.new("TextBox", frame)
+heightBox.Size = UDim2.new(1,-20,0,30)
+heightBox.Position = UDim2.new(0,10,0,310)
+heightBox.Text = "10"
+heightBox.PlaceholderText = "Height Above Player"
+
+local selectedLabel = Instance.new("TextLabel", frame)
+selectedLabel.Size = UDim2.new(1,-20,0,20)
+selectedLabel.Position = UDim2.new(0,10,0,345)
+selectedLabel.BackgroundTransparency = 1
+selectedLabel.TextColor3 = Color3.new(1,1,1)
+selectedLabel.Text = "Selected: none"
+
+local followBtn = Instance.new("TextButton", frame)
+followBtn.Size = UDim2.new(1,-20,0,30)
+followBtn.Position = UDim2.new(0,10,0,375)
+followBtn.Text = "Start Follow"
+followBtn.BackgroundColor3 = Color3.fromRGB(60,120,255)
+followBtn.TextColor3 = Color3.new(1,1,1)
+
+-- PLAYER BUTTON
+local function addPlayer(plr)
+
+	if plr == LocalPlayer then return end
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1,0,0,28)
+	btn.Text = plr.Name
+	btn.BackgroundColor3 = Color3.fromRGB(45,45,45)
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Parent = list
+
+	btn.MouseButton1Click:Connect(function()
+		selectedPlayer = plr
+		selectedLabel.Text = "Selected: "..plr.Name
+	end)
+
+end
+
+-- REFRESH LIST
+local function refresh()
+
+	for _,v in pairs(list:GetChildren()) do
+		if v:IsA("TextButton") then
+			v:Destroy()
+		end
+	end
+
+	local filter = string.lower(search.Text)
+
+	for _,plr in pairs(Players:GetPlayers()) do
+
+		if plr ~= LocalPlayer then
+			if filter == "" or string.find(string.lower(plr.Name),filter) then
+				addPlayer(plr)
+			end
+		end
+
+	end
+
+end
+
+search:GetPropertyChangedSignal("Text"):Connect(refresh)
+Players.PlayerAdded:Connect(refresh)
+Players.PlayerRemoving:Connect(refresh)
+
+refresh()
+
+-- FOLLOW SYSTEM
+followBtn.MouseButton1Click:Connect(function()
+
+	following = not following
+
+	if following then
+
+		followBtn.Text = "Stop Follow"
+
+		followConn = RunService.RenderStepped:Connect(function()
+
+			if not selectedPlayer then return end
+			if not selectedPlayer.Character then return end
+			if not Character then return end
+
+			local targetRoot = selectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if not targetRoot then return end
+			if not Root then return end
+
+			local height = tonumber(heightBox.Text) or 10
+
+			local targetPos = targetRoot.Position
+			local abovePos = targetPos + Vector3.new(0,height,0)
+
+			-- stop drift
+			Root.AssemblyLinearVelocity = Vector3.zero
+			Root.AssemblyAngularVelocity = Vector3.zero
+
+			-- face the player
+			local lookCF = CFrame.lookAt(abovePos,targetPos)
+
+			Character:PivotTo(lookCF)
+
+		end)
+
+	else
+
+		followBtn.Text = "Start Follow"
+
+		if followConn then
+			followConn:Disconnect()
+			followConn = nil
+		end
+
+	end
+
+end)
+
+-- DRAG GUI
+local dragging = false
+local dragStart
+local startPos
+
+title.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+	end
+end)
+
+title.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = false
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+
+	if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+
+		local delta = input.Position - dragStart
+
+		frame.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+
+	end
+end)
